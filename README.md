@@ -9,12 +9,7 @@ A live view in your browser of a [Claude Code](https://claude.com/claude-code) s
 
 ![The dashboard in dark mode](docs/dashboard-dark.png)
 
-<details>
-<summary>Light mode</summary>
-
 ![The dashboard in light mode](docs/dashboard-light.png)
-
-</details>
 
 *The screenshots show made-up demo data.*
 
