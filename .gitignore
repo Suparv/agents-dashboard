@@ -1,0 +1,8 @@
+# Your own settings: names, paths and checks from your work
+agents.json
+
+__pycache__/
+*.tmp
+*.old.*
+*.before-*
+next/

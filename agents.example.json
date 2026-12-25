@@ -1,0 +1,66 @@
+{
+  "checks": [],
+  "accepted": [],
+  "generic": [
+    {
+      "name": "Read the code",
+      "weight": 2,
+      "match": [
+        {
+          "tool": "^(Read|Grep|Glob)$"
+        },
+        {
+          "tool": "Bash|PowerShell",
+          "command": "\\b(cat|sed -n|grep|rg|ls|head|Get-Content)\\b"
+        }
+      ]
+    },
+    {
+      "name": "First edit",
+      "weight": 2,
+      "match": [
+        {
+          "wrote": ".",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "Edits in several places",
+      "weight": 3,
+      "match": [
+        {
+          "wrote": ".",
+          "ok": true
+        }
+      ],
+      "min": 3
+    },
+    {
+      "name": "Tests or build run",
+      "weight": 2,
+      "match": [
+        {
+          "command": "\\b(mvnw?(\\.cmd)?|pytest|tsc|typecheck|npm (run )?(test|build)|next build|py_compile)\\b"
+        }
+      ]
+    },
+    {
+      "name": "Tests or build passed",
+      "weight": 2,
+      "match": [
+        {
+          "command": "\\b(mvnw?(\\.cmd)?|pytest|tsc|typecheck|npm (run )?(test|build)|next build|py_compile)\\b",
+          "ok": true,
+          "not_output": "BUILD FAILURE|Failed to compile|error TS| [1-9]\\d* failed"
+        }
+      ]
+    },
+    {
+      "name": "Final report",
+      "weight": 1,
+      "report": true
+    }
+  ],
+  "agents": {}
+}
