@@ -4,6 +4,8 @@ A live view in your browser of a [Claude Code](https://claude.com/claude-code) s
 
 - The main session's plan, current step and recent activity
 - A card for each helper that is working, quiet, sent back, failed or may need you
+- Closed helpers and the session's earlier plans, kept out of the way below the board
+- Tokens written and read, per card and per closed helper
 - Past chats in a collapsible sidebar
 - Light and dark themes
 

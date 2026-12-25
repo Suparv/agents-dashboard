@@ -186,9 +186,10 @@ class Log:
         self.first_at = self.last_at = None
         self.model = self.brief = self.last_text = ""
         self.ended = False
-        self.calls, self.open, self.tokens = {}, {}, {}
+        self.calls, self.open, self.tokens, self.read = {}, {}, {}, {}
         self.notices, self.messages, self.stopped = {}, [], {}
         self.plan, self.review_steps, self.passes = [], {}, []
+        self.past_plans = []
 
     def refresh(self):
         size = self.path.stat().st_size
@@ -233,7 +234,10 @@ class Log:
         if message.get("model") != "<synthetic>":
             self.model = message.get("model") or self.model
         usage = message.get("usage") or {}
-        self.tokens[message.get("id")] = usage.get("output_tokens") or 0
+        # One message can span several rows with the same id, so keep one count for each.
+        self.tokens[message.get("id")] = (at or 0, usage.get("output_tokens") or 0)
+        self.read[message.get("id")] = sum(usage.get(key) or 0 for key in
+                                           ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
         self.ended = message.get("stop_reason") == "end_turn"
         for block in blocks:
             if block.get("type") == "text" and block["text"].strip():
@@ -300,6 +304,10 @@ class Log:
             if 0 < int(number) <= len(self.plan):
                 self.plan[int(number) - 1]["status"] = status
         if change.get("items"):
+            listed = {item["content"] for item in change["items"]}
+            # A new list replaces the old one. Keep the old one if it holds finished work the new one leaves out.
+            if any(item["status"] == "completed" and item["text"] not in listed for item in self.plan):
+                self.past_plans.append({"at": at, "steps": self.plan})
             self.plan = [{"text": item["content"], "status": item.get("status", "pending")} for item in change["items"]]
         else:
             current = next((i for i, item in enumerate(self.plan) if item["status"] == "in_progress"), None)
@@ -478,6 +486,12 @@ def matches(rule, call):
     return not ("not_output" in rule and re.search(rule["not_output"], call["output"]))
 
 
+def token_counts(log, after=0, until=float("inf")):
+    """Tokens the model wrote and read (cached reads included) in the messages of a time span."""
+    ids = [key for key, (at, _) in log.tokens.items() if after <= at < until]
+    return {"written": sum(log.tokens[key][1] for key in ids), "read": sum(log.read[key] for key in ids)}
+
+
 def agent_entry(log, meta, main, now):
     agent_id = log.path.stem.removeprefix("agent-")
     name = meta.get("description") or "Unnamed helper"
@@ -584,7 +598,7 @@ def agent_entry(log, meta, main, now):
         "checks": [e for e in history if re.match("(Ran|Checked|Built|Started (the tests|checking|building))", e["text"])],
         "report": readable(report),
         "startedAt": log.first_at, "endedAt": finished_at if done or state == "failed" else None,
-        "lastAt": log.last_at, "actions": len(calls),
+        "lastAt": log.last_at, "actions": len(calls), "tokens": token_counts(log),
         "needsYou": clean(final[final.rfind("\n", 0, needs.start()) + 1:].split("\n")[0], 220) if needs else "",
         "openPoints": bool(not needs and state != "accepted" and OPEN_FOR_OWNER.search(final)),
         "cleared": cleared,
@@ -606,9 +620,16 @@ def main_entry(main, agents):
     else:
         text, since = "Thinking about the next step", calls[-1]["at"] if calls else main.first_at
     finished = sum(task["done"] for task in tasks)
+    plans = [{"at": plan["at"], "steps": [{"name": clean(item["text"], 90), "done": item["status"] == "completed",
+                                           "at": item.get("at"), "doing": False, "unseen": False, "left": item["status"] != "completed"}
+                                          for item in plan["steps"]]} for plan in main.past_plans]
+    # A plan's tokens are those of the main session since the plan before it was replaced.
+    for index, plan in enumerate(plans):
+        plan["tokens"] = token_counts(main, plans[index - 1]["at"] if index else 0, plan["at"])
+    every_step = [step for plan in plans for step in plan["steps"]] + tasks
 
     def step_at(call):
-        later = [task for task in tasks if task["done"] and task["at"] and task["at"] >= call["at"]]
+        later = [task for task in every_step if task["done"] and task["at"] and task["at"] >= call["at"]]
         return min(later, key=lambda task: task["at"])["name"] if later else clean(current["text"], 90) if current else "Other steps"
 
     history = timeline(calls, step_at)
@@ -618,9 +639,9 @@ def main_entry(main, agents):
     history.sort(key=lambda entry: entry["at"])
     return {
         "doing": {"text": text, "since": since, "task": clean(current["text"], 90) if current else None},
-        "lastAt": main.last_at, "model": main.model, "tokens": sum(main.tokens.values()), "startedAt": main.first_at,
+        "lastAt": main.last_at, "model": main.model, "tokens": token_counts(main), "startedAt": main.first_at,
         "actions": len(calls), "tasks": tasks, "activity": history, "files": files_changed(calls), "checks": [],
-        "report": [], "percent": round(100 * finished / len(tasks)) if tasks else None,
+        "report": [], "percent": round(100 * finished / len(tasks)) if tasks else None, "plans": plans,
     }
 
 

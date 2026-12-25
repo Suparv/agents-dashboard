@@ -89,16 +89,25 @@ ul{list-style:none;margin:0;padding:0}
 .card .tasks .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tasks .done{color:var(--dim)}.tasks .done .mark{border-color:var(--accepted);background:var(--accepted)}
 .tasks .done .mark::after{width:4px;height:8px;border:solid var(--on);border-width:0 2px 2px 0;transform:translate(-50%,-60%) rotate(45deg)}
+.tasks .skipped{color:var(--dim)}.tasks .skipped .mark::after{width:8px;height:2px;background:var(--dim);transform:translate(-50%,-50%)}
 .tasks .doing{background:color-mix(in srgb,var(--working) 13%,transparent);font-weight:700}
 .tasks .doing .mark{border-color:var(--working)}
 .tasks .doing .mark::after{width:6px;height:6px;border-radius:50%;background:var(--working);transform:translate(-50%,-50%)}
 .tasks .sub{display:block;font-size:12.5px;font-weight:500;color:var(--dim)}
 .side{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);padding-left:14px}
-.act{flex:1;min-height:0;overflow-y:scroll;overscroll-behavior:contain}
+.act li span,.log li span{min-width:0;overflow-wrap:anywhere}
+.act{flex:1;min-height:0;overflow-x:hidden;overflow-y:scroll;overscroll-behavior:contain}
 .act li,.log li{display:flex;gap:10px;font-size:13px;line-height:19px;padding:2px 4px;border-radius:6px}.act li:hover,.log li:hover{background:var(--raise)}
 .act time,.log time{flex:none;color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}
 .note{font-size:12.5px;font-weight:600;color:var(--finished);padding:4px 8px}
+.card .foot{white-space:normal}
 .foot{flex:none;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.fold{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.fold summary{padding:10px 16px;font-weight:700}.fold[open] summary{border-bottom:1px solid var(--line)}
+#closed li button{display:flex;gap:4px 14px;flex-wrap:wrap;width:100%;text-align:left;padding:7px 16px;border:0;border-top:1px solid var(--line);background:none;cursor:pointer}
+#closed li:first-child button{border-top:0}#closed li button:hover{background:var(--raise)}
+#closed li span:first-child{flex:1;min-width:200px;overflow-wrap:anywhere}
+#earlier>div{padding:4px 12px 12px}#earlier h4{margin:10px 8px 4px}
 #nobody{margin:14px 0 0;padding:18px;text-align:center;border:1px dashed var(--line);border-radius:14px}
 
 dialog{width:min(980px,94vw);height:90vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);overflow:hidden;box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}
@@ -121,6 +130,8 @@ details.how{margin-top:18px;font-size:13px;color:var(--dim)}summary{cursor:point
 <main>
 <header><h1>Agent dashboard</h1><div class="tools"><small id="fresh">Loading…</small><button id="theme" type="button"></button></div></header>
 <div id="you"></div><div id="boss"></div><div id="grid"></div><p id="nobody" class="dim" hidden>No helpers are working</p>
+<details id="closed" class="fold" hidden><summary></summary><ul></ul></details>
+<details id="earlier" class="fold" hidden><summary></summary><div></div></details>
 <details class="how"><summary>How this is worked out</summary>
 <p>Everything comes from the transcript files Claude Code writes on this computer. No AI is called.</p>
 <p><b>% done is an estimate.</b> It counts the milestones seen in an agent's own actions, stays at 95 or below until the completion notice arrives, and never goes down. Milestones are set in agents.json.</p>
@@ -144,6 +155,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const span=s=>{s=Math.max(0,Math.round(s));return s<60?s+'s':s<3600?Math.floor(s/60)+'m '+s%60+'s':Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'};
 const clock=t=>t?new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',hour12:false}):'';
 const $=id=>document.getElementById(id);
+const compact=n=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n||0);
+const used=t=>t?`${compact(t.written)} tokens written, ${compact(t.read)} read`:'';
+const total=list=>list.reduce((sum,x)=>({written:sum.written+(x.tokens?.written||0),read:sum.read+(x.tokens?.read||0)}),{written:0,read:0});
 const last=new WeakMap(),states=new Map(),timers=new Map();
 let data,openId=null;
 const PAGE='__PAGE_VERSION__';
@@ -160,9 +174,9 @@ function flash(e,key,value){const before=states.get(key);states.set(key,value);i
  e.dataset.flash=1;clearTimeout(timers.get(key));timers.set(key,setTimeout(()=>delete e.dataset.flash,4000))}
 const nowText=(d,doing)=>doing?`${esc(doing.text)}, <span class="since" data-at="${+doing.since}"></span>`:'';
 function taskList(x){return '<ul class="tasks">'+x.tasks.map(t=>{
- const kind=t.doing?'doing':t.done?'done':t.unseen?'done':'todo',mark=t.doing?'▶':t.done?'✓':t.unseen?'–':'○';
+ const kind=t.doing?'doing':t.done?'done':t.unseen||t.left?'skipped':'todo',mark=t.doing?'▶':t.done?'✓':t.unseen?'–':'○';
  const sub=t.doing&&x.doing&&x.doing.task===t.name?`<span class="sub">${nowText(data,x.doing)}</span>`:'';
- return `<li class="${kind}"><span class="mark">${mark}</span><span class="name" title="${esc(t.name)}">${esc(t.name)}${sub}</span><time>${t.unseen?'not seen':clock(t.at)}</time></li>`}).join('')+'</ul>'}
+ return `<li class="${kind}"><span class="mark">${mark}</span><span class="name" title="${esc(t.name)}">${esc(t.name)}${sub}</span><time>${t.unseen?'not seen':t.left?'not done':clock(t.at)}</time></li>`}).join('')+'</ul>'}
 const entries=list=>list.map(a=>`<li><time>${clock(a.at)}</time><span>${esc(a.text)}</span></li>`).join('');
 function counts(x,word){const done=x.tasks.filter(t=>t.done).length,unseen=x.tasks.filter(t=>t.unseen).length;
  return x.tasks.length?`${done} of ${x.tasks.length} ${word} done${unseen?` <small>· ${unseen} not seen</small>`:''}`:`No ${word} listed yet`}
@@ -202,8 +216,8 @@ function draw(d){
  boss.className='card '+(asked?'needs':'working');boss.style.cssText=`--c:var(--${asked?'you':'working'})`;
  const unchecked=arr(d.agents).filter(a=>a.state==='finished').map(a=>a.name).join(', ');
  fill(boss,m,{head:`<div class="top"><h2>Main session (chief of staff)</h2>${asked?'<span class="tag">Stuck on you</span>':''}</div>${unchecked?`<div class="dim one" title="${esc(unchecked)}">Finished, not checked yet: ${esc(unchecked)}</div>`:''}`,
-  progress:`<b>${counts(m,'steps')}</b><div class="bar"><i style="width:${+m.percent||0}%"></i></div><small>${+m.percent||0}% of plan</small>`,
-  foot:`Last activity <span class="ago" data-at="${+m.lastAt}"></span> ago · ${m.actions} actions · ${(m.tokens??0).toLocaleString()} tokens written · ${esc(m.model)}`})});
+  progress:`<b>${counts(m,'steps')}</b>${earlierDone(m)}<div class="bar"><i style="width:${+m.percent||0}%"></i></div><small>${+m.percent||0}% of plan</small>`,
+  foot:`Last activity <span class="ago" data-at="${+m.lastAt}"></span> ago · ${m.actions} actions · ${used(m.tokens)} · ${esc(m.model)}`})});
  arr(d.agents).forEach((raw,n)=>safely(()=>{const a=whole(raw);
   if(!a.onBoard)return drop('a-'+a.id);
   const stuck=needy.has(a.id),kind=stuck?'needs':a.state;
@@ -214,13 +228,22 @@ function draw(d){
   const elapsed=a.endedAt?`Took ${span(a.endedAt-a.startedAt)}`:`Elapsed <span class="ago" data-at="${+a.startedAt}"></span>`;
   fill(e,a,{head:`<div class="top"><h2 title="${esc(a.name)}">${esc(a.name)}</h2><span class="tag">${esc(stuck?'Stuck on you · may need you':NAMES[a.state])}</span></div><div class="target one" title="${esc(a.target)}">${esc(a.target)}</div>`,
    progress:`<b>${counts(a,'tasks')}</b><div class="bar"><i style="width:${+a.percent}%"></i></div><small>${+a.percent}%${a.again?' of this round, estimated':a.percent<100?' estimated':''}</small>`,
-   foot:`${elapsed} · last activity <span class="ago" data-at="${+a.lastAt}"></span> ago · ${a.actions} actions · ${esc(a.model)}`});
+   foot:`${elapsed} · last activity <span class="ago" data-at="${+a.lastAt}"></span> ago · ${a.actions} actions · ${used(a.tokens)} · ${esc(a.model)}`});
   flash(e,a.id,kind);
  }));
  $('nobody').hidden=arr(d.agents).some(a=>a.onBoard);
+ safely(()=>{const shut=arr(d.agents).filter(a=>!a.onBoard).map(whole).reverse(),box=$('closed');
+  box.hidden=!shut.length;set(box.querySelector('summary'),`Closed helpers (${shut.length}) <small>· ${used(total(shut))}</small>`);
+  set(box.querySelector('ul'),shut.map(a=>`<li><button id="row-a-${esc(a.id)}" data-open="a-${esc(a.id)}" aria-haspopup="dialog"><span>${esc(a.name)}</span><span>${esc(NAMES[a.state])}</span><span class="dim">${a.endedAt?'took '+span(a.endedAt-a.startedAt):''} · ${clock(a.endedAt||a.lastAt)}</span><span class="dim">${used(a.tokens)}</span></button></li>`).join(''))});
+ safely(()=>{const plans=arr(d.main?.plans),box=$('earlier');
+  box.hidden=!plans.length;set(box.querySelector('summary'),`Earlier plans in this session (${plans.length}) <small>· ${used(total(plans))}</small>`);
+  set(box.querySelector('div'),earlierHtml(plans))});
  if($('panel').open)safely(drawPanel);
  ages();
 }
+const earlierDone=m=>{const n=arr(data.main?.plans).flatMap(p=>p.steps).filter(s=>s.done).length;return n?`<small>+ ${n} done earlier</small>`:''};
+// Newest first: the steps of each plan the main session has since replaced.
+const earlierHtml=plans=>[...plans].reverse().map(p=>`<h4>Replaced at ${clock(p.at)} · ${p.steps.filter(s=>s.done).length} of ${p.steps.length} done · ${used(p.tokens)}</h4>${taskList({tasks:p.steps,doing:null})}`).join('');
 function part(id){let e=$(id);if(!e){e=document.createElement('div');e.id=id;$('pbody').append(e)}return e}
 const reportHtml=(title,lines)=>lines.length?`<h3>${title}</h3><div class="doc">${lines.map(l=>l.k==='h'?`<h5>${esc(l.t)}</h5>`:l.k==='li'?`<div class="li">${esc(l.t)}</div>`:`<p>${esc(l.t)}</p>`).join('')}</div>`:'';
 function drawPanel(){
@@ -303,10 +326,11 @@ $('hfilter').oninput=()=>{shown=20;drawHistory()};
 $('more').onclick=()=>{shown+=20;drawHistory()};
 function ages(){const since=performance.now()/1000-data.got;
  for(const e of document.querySelectorAll('.since,.ago'))e.textContent=span(data.at+since-e.dataset.at)}
+$('closed').addEventListener('click',c=>{const b=c.target.closest('button');if(b)openPanel(b.dataset.open)});
 $('pclose').onclick=()=>$('panel').close();
 $('panel').addEventListener('click',c=>{if(c.target!==$('panel'))return;const r=$('panel').getBoundingClientRect();
  if(c.clientX<r.left||c.clientX>r.right||c.clientY<r.top||c.clientY>r.bottom)$('panel').close()});
-$('panel').addEventListener('close',()=>{const e=$(openId);openId=null;e?.focus({preventScroll:true})});
+$('panel').addEventListener('close',()=>{const e=$(openId)||$('row-'+openId);openId=null;e?.focus({preventScroll:true})});
 async function tick(){
  const fresh=$('fresh');
  try{
