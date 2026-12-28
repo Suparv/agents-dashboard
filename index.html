@@ -52,6 +52,10 @@ header{display:flex;justify-content:space-between;align-items:center;margin-bott
 #fresh.lost::before{background:var(--failed)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accepted) 60%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
 #you{margin-bottom:14px}
+#limits{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end;margin-bottom:14px}
+.limit{--c:var(--working);flex:1 1 220px;max-width:360px;font-size:13px}.limit.high{--c:var(--finished)}.limit.full{--c:var(--failed)}
+.limit div{display:flex;justify-content:space-between;gap:8px}
+.limit .bar{display:block;height:6px;margin-top:4px;border-radius:6px;background:var(--raise);overflow:hidden}.limit .bar i{display:block;height:100%;background:var(--c)}
 .calm{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:10px 16px;color:var(--dim);background:var(--card)}
 .calm::before{content:"\2713";width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--accepted);background:color-mix(in srgb,var(--accepted) 16%,transparent)}
 .ask{border-radius:14px;padding:12px 18px;border:1px solid color-mix(in srgb,var(--you) 45%,transparent);background:color-mix(in srgb,var(--you) 11%,var(--card));box-shadow:var(--shadow)}
@@ -129,7 +133,7 @@ details.how{margin-top:18px;font-size:13px;color:var(--dim)}summary{cursor:point
 <div id="hbody"><div id="chats"></div><p id="hnote" class="dim">Loading…</p><button id="more" hidden>Show more</button></div></aside>
 <main>
 <header><h1>Agent dashboard</h1><div class="tools"><small id="fresh">Loading…</small><button id="theme" type="button"></button></div></header>
-<div id="you"></div><div id="boss"></div><div id="grid"></div><p id="nobody" class="dim" hidden>No helpers are working</p>
+<div id="limits" hidden></div><div id="you"></div><div id="boss"></div><div id="grid"></div><p id="nobody" class="dim" hidden>No helpers are working</p>
 <details id="closed" class="fold" hidden><summary></summary><ul></ul></details>
 <details id="earlier" class="fold" hidden><summary></summary><div></div></details>
 <details class="how"><summary>How this is worked out</summary>
@@ -140,6 +144,7 @@ details.how{margin-top:18px;font-size:13px;color:var(--dim)}summary{cursor:point
 A failed helper stays until it is checked, is listed as accepted in agents.json, or a later helper has the same name.
 <b>Sent back:</b> the main session sent it a message after it finished.
 <b>Quiet:</b> nothing for 3 minutes and no command running.</p>
+<p><b>Limits</b> are your Claude plan's own figures, saved by the limits-mod in this folder each time a session that has it gets a reply. Use elsewhere shows up at the next reply.</p>
 <p><b>History</b> lists every chat of this project and is re-read about once a minute. "Done" means a finish notice arrived; checking is tracked for this chat only.</p>
 <p><b>Waiting on you</b> lists only: a check set in agents.json (file size only), a question from the main session with no answer, or an ended agent whose report says it needs the owner ("May need you", a text match).</p>
 <p>After an agent finishes, a dash marks a task that was not seen in its actions. A finished task also settles the ones it depends on (no time shown).</p>
@@ -203,8 +208,19 @@ function fill(e,x,parts){
  const act='<ul>'+entries(x.activity.slice(-60).reverse())+'</ul>';
  set(q('.head'),parts.head);set(q('.progress'),parts.progress);set(q('.nowline'),now);set(q('.steps'),steps);set(q('.act'),act);set(q('.foot'),parts.foot);
 }
+const LIMITS={five_hour:'5-hour limit',seven_day:'Weekly limit'};
+function drawLimits(d){
+ const windows=arr(d.limits?.windows).filter(w=>LIMITS[w.kind]);
+ $('limits').hidden=!windows.length;
+ set($('limits'),windows.map(w=>{
+  const over=w.resetsAt&&w.resetsAt<=d.at,percent=Math.round(+w.percent||0);
+  const day=w.kind==='seven_day'&&w.resetsAt?new Date(w.resetsAt*1000).toLocaleDateString([],{weekday:'short'})+' ':'';
+  return `<div class="limit ${over?'':percent>=90?'full':percent>=75?'high':''}"><div><b>${LIMITS[w.kind]}</b><span>${over?'Has reset, no new reading yet':percent+'% used'}</span></div>
+<span class="bar"><i style="width:${over?0:Math.min(100,percent)}%"></i></span><small>${w.resetsAt&&!over?`Resets ${day}${clock(w.resetsAt)} · `:''}as of ${clock(d.limits.at)}</small></div>`}).join(''));
+}
 function draw(d){
  data=d;
+ safely(()=>drawLimits(d));
  const w=arr(d.waiting),stuckAny=w.some(i=>i.agent);
  safely(()=>{let you=$('you-card');if(!you){you=document.createElement('section');you.id='you-card';$('you').append(you)}
  you.className=w.length?'ask'+(stuckAny?' solid':''):'calm';

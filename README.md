@@ -6,6 +6,7 @@ A live view in your browser of a [Claude Code](https://claude.com/claude-code) s
 - A card for each helper that is working, quiet, sent back, failed or may need you
 - Closed helpers and the session's earlier plans, kept out of the way below the board
 - Tokens written and read, per card and per closed helper
+- How much of your 5-hour and weekly limits is used, and when they reset (optional, see below)
 - Past chats in a collapsible sidebar
 - Light and dark themes
 
@@ -43,6 +44,19 @@ Copy `agents.example.json` to `agents.json` and edit it. `agents.json` is not tr
 - `agents`: milestones for particular helpers, by name
 - `accepted`: helpers to treat as checked
 - `checks`: files that should not be empty, listed under "Waiting on you" when they are
+
+## 5-hour and weekly limits
+
+The transcripts do not hold these, so a small Claude Code mod, `limits-mod`, saves them. It needs a Pro or Max plan. From a clone of this repo:
+
+```
+claude plugin marketplace add ./
+claude plugin install dashboard-limits@agents-dashboard
+```
+
+In the desktop app: + next to the prompt box, then Plugins, Add marketplace with this repository, then Add plugin.
+
+Each time a session gets a reply, the mod writes the two percentages and reset times to `~/.claude/agents-dashboard-limits.json`, and nothing else. It makes no requests and uses no tokens. Sessions already open need a restart to load it. Without the mod, the limits are left out.
 
 ## Privacy
 

@@ -1,0 +1,1 @@
+{ "name": "dashboard-limits", "version": "0.1.0", "description": "Saves your 5-hour and weekly limit use to a local file for the agents dashboard" }

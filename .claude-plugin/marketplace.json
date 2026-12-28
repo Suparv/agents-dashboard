@@ -1,0 +1,5 @@
+{
+  "name": "agents-dashboard",
+  "owner": { "name": "agents-dashboard contributors" },
+  "plugins": [{ "name": "dashboard-limits", "source": "./limits-mod" }]
+}

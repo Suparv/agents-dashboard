@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8791
 HERE = pathlib.Path(__file__).resolve().parent
 PROJECTS = pathlib.Path.home() / ".claude" / "projects"
+LIMITS = pathlib.Path.home() / ".claude" / "agents-dashboard-limits.json"
 
 
 def project_folder():
@@ -673,6 +674,24 @@ def waiting_on_you(main, agents):
     return items
 
 
+last_limits = None
+
+
+def plan_limits():
+    """The 5-hour and weekly limits as limits-mod last saved them, or None when it is not in use."""
+    global last_limits
+    try:
+        saved = json.loads(LIMITS.read_text(encoding="utf-8"))
+        last_limits = {"at": seconds_of(saved["at"]),
+                       "windows": [{"kind": window["kind"], "percent": window["percentUsed"],
+                                    "resetsAt": seconds_of(window.get("resetsAt"))} for window in saved["limits"]]}
+    except FileNotFoundError:
+        last_limits = None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass  # caught halfway through a write: keep the reading before it
+    return last_limits
+
+
 def page_version():
     return f"{(HERE / 'index.html').stat().st_mtime_ns}-{pathlib.Path(__file__).stat().st_mtime_ns}"
 
@@ -714,7 +733,7 @@ def state():
         main.refresh()
         agents = helpers_of(AGENT_LOGS.glob("*.jsonl"), main, now, logs)
         place_on_board(agents)
-        return {"at": now, "version": page_version(),
+        return {"at": now, "version": page_version(), "limits": plan_limits(),
                 "main": main_entry(main, agents), "agents": agents, "waiting": waiting_on_you(main, agents)}
 
 
